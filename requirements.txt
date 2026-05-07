@@ -1,0 +1,4 @@
+# Python dependencies for Colletotrichum Genome Annotation Pipeline
+# Install with: pip install -r requirements.txt
+
+biopython>=1.78   — Check official docs for latest compatible version

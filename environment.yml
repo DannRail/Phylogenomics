@@ -1,0 +1,15 @@
+# Conda environment file for Colletotrichum Genome Annotation Pipeline
+# Create environment with: conda env create -f environment.yml
+# Activate with: conda activate fungal-annotation
+
+name: fungal-annotation
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.9
+  - biopython
+  - perl
+  - pip
+  - pip:
+    - biopython

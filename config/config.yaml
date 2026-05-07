@@ -1,0 +1,32 @@
+# Snakemake Configuration for Colletotrichum Genome Annotation Pipeline
+
+paths:
+  # Input/output directories
+  input_dir: "data/input"                    # VERIFY: Update to your input directory
+  output_dir: "results"                      # VERIFY: Output directory for all results
+  og_dir: "data/ortholog_groups"             # VERIFY: Directory containing OG* files for MSA step
+
+  # Tool paths (VERIFY these match your installation)
+  augustus_bin: "/path/to/Augustus/bin/augustus"
+  getannofasta_pl: "/path/to/Augustus/scripts/getAnnoFasta.pl"
+  mafft_bin: "/path/to/mafft-7.525-with-extensions/core/mafft"
+  gblocks_bin: "/path/to/Gblocks_0.91b/Gblocks"
+
+parameters:
+  # Augustus parameters
+  augustus_species: "Colletotrichum_lupini"  # VERIFY: Change for other organisms
+
+  # Filtering parameters (used in rule filter_sequences)
+#  coverage_min: 10.0                         # VERIFY: Minimum coverage threshold
+#  coverage_max: 100.0                        # VERIFY: Maximum coverage threshold
+#  length_min: 100                            # VERIFY: Minimum sequence length
+
+  # Gblocks parameters
+  gblocks_option: "g"                        # VERIFY: Gblocks gap threshold (g, b, c, d, e, f, h, q)
+
+samples:
+  # Sample identifiers will be auto-detected from {input_dir}/*.fasta
+  # Or manually specify here if needed:
+  # - sample1
+  # - sample2
+  # - sample3
