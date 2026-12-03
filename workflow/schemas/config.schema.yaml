@@ -1,0 +1,65 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+type: object
+properties:
+  samples: {type: string}
+  outgroup: {type: string}
+  isoform_regex: {type: string}
+  helixer:
+    type: object
+    properties:
+      lineage: {enum: [fungi, land_plant, vertebrate, invertebrate]}
+      peak_threshold: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 1}
+      min_protein_length: {type: integer, minimum: 1}
+    required: [lineage, peak_threshold, min_protein_length]
+  orthofinder:
+    type: object
+    properties: {args: {type: string}}
+  sco:
+    type: object
+    properties: {min_occupancy: {type: number, exclusiveMinimum: 0, maximum: 1}}
+    required: [min_occupancy]
+  mafft:
+    type: object
+    properties: {args: {type: string}}
+    required: [args]
+  gblocks:
+    type: object
+    properties:
+      b3: {type: integer, minimum: 0}
+      b4: {type: integer, minimum: 2}
+      b5: {enum: [n, h, a]}
+      min_positions: {type: integer, minimum: 1}
+    required: [b3, b4, b5, min_positions]
+  trees:
+    type: object
+    properties: {raxml: {type: boolean}, fasttree: {type: boolean}, mrbayes: {type: boolean}}
+    required: [raxml, fasttree, mrbayes]
+  raxml:
+    type: object
+    properties: {model: {type: string}, bootstraps: {type: integer, minimum: 1}, seed: {type: integer}}
+    required: [model, bootstraps, seed]
+  fasttree:
+    type: object
+    properties: {args: {type: string}}
+    required: [args]
+  concordance:
+    type: object
+    properties:
+      enabled: {type: boolean}
+      gene_args: {type: string}
+      scf_quartets: {type: integer, minimum: 1}
+      seed: {type: integer}
+    required: [enabled, gene_args, scf_quartets, seed]
+  mrbayes:
+    type: object
+    properties:
+      aamodel: {type: string}
+      rates: {type: string}
+      ngen: {type: integer, minimum: 1}
+      samplefreq: {type: integer, minimum: 1}
+      nchains: {type: integer, minimum: 1}
+      nruns: {type: integer, minimum: 2}  # ASDSF and the .mcmc file need >= 2 runs
+      burninfrac: {type: number, minimum: 0, exclusiveMaximum: 1}
+      beagle: {type: boolean}
+    required: [aamodel, rates, ngen, samplefreq, nchains, nruns, burninfrac, beagle]
+required: [samples, outgroup, isoform_regex, helixer, sco, mafft, gblocks, trees, raxml, fasttree, concordance, mrbayes]

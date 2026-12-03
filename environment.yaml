@@ -1,0 +1,9 @@
+# Runner env: conda env create -f environment.yaml && conda activate phylo
+name: phylo
+channels: [conda-forge, bioconda]
+dependencies:
+  - python=3.12
+  - snakemake=9.27.2
+  - snakefmt=2.1.0
+  - pandas
+  - pytest

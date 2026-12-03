@@ -1,0 +1,19 @@
+configfile: "config/config.yaml"
+
+
+include: "rules/common.smk"
+include: "rules/annotation.smk"
+include: "rules/proteomes.smk"
+include: "rules/orthology.smk"
+include: "rules/alignment.smk"
+include: "rules/concat.smk"
+include: "rules/trees.smk"
+include: "rules/concordance.smk"
+include: "rules/summary.smk"
+
+
+rule all:
+    input:
+        "results/summary.tsv",
+        expand("results/trees/{method}.tree", method=TREES),
+        "results/concordance/concordance.tsv" if CONCORDANCE else [],

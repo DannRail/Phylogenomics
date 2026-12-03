@@ -1,1 +1,25 @@
 .DS_Store
+.snakemake/
+results/
+logs/
+__pycache__/
+.pytest_cache/
+# data: never commit
+*.fa
+*.faa
+*.fas
+*.fasta
+*.fna
+*.aa
+*.gff
+*.gff3
+*.phy
+*.phylip
+*.nex
+*.nexus
+*.tre
+*.tree
+*.nwk
+*.newick
+*.bestTree
+

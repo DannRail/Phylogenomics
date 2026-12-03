@@ -1,0 +1,11 @@
+name: helixerlite
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11       # helixerlite wheels exist for 3.9-3.11
+  - pip
+  - pip:
+      - helixerlite==25.5.27   # D1, D13: predict-only Helixer + HelixerPost, CPU is enough for fungi
+      - tensorflow==2.15.1
+      - keras==2.15.0
+      - gfftk==26.5.22

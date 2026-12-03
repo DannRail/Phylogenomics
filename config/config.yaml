@@ -1,32 +1,53 @@
-# Snakemake Configuration for Colletotrichum Genome Annotation Pipeline
+# Copy config/ into your run directory and edit. Rationale for each value: docs/DESIGN.md.
+samples: config/samples.tsv
+outgroup: ""                    # paper: C. nymphaeae; empty = unrooted
+isoform_regex: '^(.+)\.t?\d+$'  # group 1 = gene ID; longest isoform kept (C5)
 
-paths:
-  # Input/output directories
-  input_dir: "data/input"                    # VERIFY: Update to your input directory
-  output_dir: "results"                      # VERIFY: Output directory for all results
-  og_dir: "data/ortholog_groups"             # VERIFY: Directory containing OG* files for MSA step
+helixer:                        # helixerlite (D1, D13); only used for genome rows
+  lineage: fungi
+  peak_threshold: 0.8           # helixerlite default: min peak genic score to call a gene
+  min_protein_length: 60        # helixerlite default, amino acids
 
-  # Tool paths (VERIFY these match your installation)
-  augustus_bin: "/path/to/Augustus/bin/augustus"
-  getannofasta_pl: "/path/to/Augustus/scripts/getAnnoFasta.pl"
-  mafft_bin: "/path/to/mafft-7.525-with-extensions/core/mafft"
-  gblocks_bin: "/path/to/Gblocks_0.91b/Gblocks"
+orthofinder:
+  args: ""                      # OF 3.x defaults (D5); "-M dendroblast" if RAM < ~32 GB (D16)
 
-parameters:
-  # Augustus parameters
-  augustus_species: "Colletotrichum_lupini"  # VERIFY: Change for other organisms
+sco:
+  min_occupancy: 1.0            # 1.0 = one copy in every isolate (paper)
 
-  # Filtering parameters (used in rule filter_sequences)
-#  coverage_min: 10.0                         # VERIFY: Minimum coverage threshold
-#  coverage_max: 100.0                        # VERIFY: Maximum coverage threshold
-#  length_min: 100                            # VERIFY: Minimum sequence length
+mafft:
+  args: "--auto"                # paper gives no options; legacy choice
 
-  # Gblocks parameters
-  gblocks_option: "g"                        # VERIFY: Gblocks gap threshold (g, b, c, d, e, f, h, q)
+gblocks:                        # Gblocks 0.91b protein defaults (paper gives none)
+  b3: 8                         # max contiguous non-conserved positions
+  b4: 10                        # min block length
+  b5: "n"                       # gap positions allowed: n=none, h=half, a=all
+  min_positions: 1              # drop SCOs with fewer kept positions (listed in dropped_sco.txt); D15
 
-samples:
-  # Sample identifiers will be auto-detected from {input_dir}/*.fasta
-  # Or manually specify here if needed:
-  # - sample1
-  # - sample2
-  # - sample3
+trees:
+  raxml: true
+  fasttree: true
+  mrbayes: false                # slow on genome-scale matrices
+
+raxml:
+  model: PROTCATLG
+  bootstraps: 1000              # paper
+  seed: 12345
+
+fasttree:
+  args: ""                      # paper: standard settings
+
+concordance:                    # gene/site concordance factors on the species tree (D17, thesis ch4)
+  enabled: true                 # one IQ-TREE gene tree per SCO: ~1 core-minute each
+  gene_args: "-m MFP"           # per-gene ModelFinder, as in thesis ch4; e.g. "-m LG+G4" is faster
+  scf_quartets: 100             # quartets sampled per branch for sCF (Minh et al. 2020)
+  seed: 12345
+
+mrbayes:
+  aamodel: "fixed(wag)"         # MrBayes has no LG
+  rates: invgamma
+  ngen: 1000000                 # paper
+  samplefreq: 1000              # paper
+  nchains: 4                    # paper
+  nruns: 2                      # for ASDSF convergence
+  burninfrac: 0.25              # paper
+  beagle: false                 # BEAGLE speeds up MrBayes but its conda build crashes (SIGILL) on some CPUs; D12

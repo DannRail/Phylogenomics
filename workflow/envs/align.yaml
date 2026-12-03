@@ -1,0 +1,7 @@
+name: align
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - mafft=7.525   # D11
+  - gblocks=0.91b # D11

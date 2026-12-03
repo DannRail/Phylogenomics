@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this workflow, please cite the paper below and the tools listed in the README."
+title: "Phylogenomics: a Snakemake workflow for genome-scale phylogenomics of fungal isolates"
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/DannRail/Phylogenomics"
+authors:
+  - family-names: Menicucci
+    given-names: Andrea
+preferred-citation:
+  type: article
+  title: "Can whole genome sequencing resolve taxonomic ambiguities in fungi? The case study of Colletotrichum associated with ferns"
+  authors:
+    - family-names: Menicucci
+      given-names: Andrea
+    - name: "et al."
+  journal: "Frontiers in Fungal Biology"
+  volume: 6
+  start: 1540469
+  year: 2025
+  doi: "10.3389/ffunb.2025.1540469"

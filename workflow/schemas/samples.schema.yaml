@@ -1,0 +1,11 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+description: one row of config/samples.tsv; exactly one of proteome/genome
+type: object
+properties:
+  sample: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$"}
+  proteome: {type: string}
+  genome: {type: string}
+required: [sample, proteome, genome]
+oneOf:
+  - properties: {proteome: {minLength: 1}, genome: {maxLength: 0}}
+  - properties: {proteome: {maxLength: 0}, genome: {minLength: 1}}

@@ -1,306 +1,280 @@
-# Phylogenomic Annotation Pipeline
+# Phylogenomics
 
-A comprehensive bioinformatics pipeline for fungal genome annotation and phylogenomic analysis, based on the methodology from Menicucci et al. (2025). This pipeline processes assembled fungal genomes through gene prediction, ortholog clustering, multiple sequence alignment, and phylogenetic tree construction.
+A Snakemake workflow for genome-scale phylogenomics of fungal isolates:
+assembled genomes or proteomes → single-copy orthologs → trimmed per-gene
+alignments → concatenated supermatrix → species trees (ML, Bayesian, approximate ML) → gene and
+site concordance factors.
+
+It implements the method of:
+
+> Menicucci et al. (2025). Can whole genome sequencing resolve taxonomic ambiguities
+> in fungi? The case study of *Colletotrichum* associated with ferns. *Frontiers in
+> Fungal Biology* 6:1540469. https://doi.org/10.3389/ffunb.2025.1540469
+
+The original bash scripts are kept in `legacy/` for provenance only. They contain
+defects that corrupt results silently (`docs/BASELINE.md`); do not use them.
+
+## How it works, in plain words
+
+You give it one file per isolate: either an assembled genome or a set of predicted
+proteins. It returns a species tree of those isolates, with support values, and a
+table saying how many genes agree with each branch.
+
+1. **Proteins.** For genome files, genes are predicted and translated to proteins.
+2. **Orthologs.** OrthoFinder groups proteins that descend from the same ancestral
+   gene (*orthogroups*). The workflow keeps only the groups present exactly once in
+   every isolate: *single-copy orthologs* (SCOs). They are the genes whose history
+   should follow the species history.
+3. **Alignments.** Each SCO is aligned, and poorly aligned columns are removed (trimming).
+4. **Supermatrix.** The trimmed alignments are joined end to end into one large
+   alignment, one row per isolate. A *partition file* records where each gene starts and ends.
+5. **Trees.** Species trees are inferred from the supermatrix with up to three methods
+   (maximum likelihood, approximate maximum likelihood, Bayesian), each with branch support.
+6. **Concordance.** One tree is also built per gene, and each branch of the species
+   tree gets the share of genes (gCF) and of alignment sites (sCF) that support it.
+   With thousands of genes, bootstrap support is near 100 everywhere; concordance
+   shows where genes actually disagree.
+
+Everything runs through [Snakemake](https://snakemake.readthedocs.io), which installs
+each tool in its own conda environment, runs steps in parallel and, after a failure,
+resumes where it stopped.
+
+## Quick start
+
+```bash
+git clone https://github.com/DannRail/Phylogenomics.git && cd Phylogenomics
+conda env create -f environment.yaml && conda activate phylo
+mkdir -p /path/to/run && cp -r config /path/to/run/           # 1. a run directory
+# 2. list your isolates in /path/to/run/config/samples.tsv (see Configure)
+snakemake -s $PWD/workflow/Snakefile -d /path/to/run -n         # 3. dry run: lists the jobs
+snakemake -s $PWD/workflow/Snakefile -d /path/to/run --cores 8  # 4. run
+# 5. read /path/to/run/results/summary.tsv and results/trees/raxml.tree
+```
+
+## What it does
+
+| Step | Tool | Output |
+|---|---|---|
+| Gene prediction (genome rows only) | Helixer via helixerlite 25.5.27, lineage `fungi` (CPU) + gffread 0.12.9 | proteins per isolate |
+| Header clean-up | script | `results/proteomes/{sample}.faa`, headers `{sample}_00001`, longest isoform per gene |
+| Orthology | OrthoFinder 3.2 | `results/orthofinder/` |
+| Single-copy orthologs | script (checkpoint) | `results/sco/{og}.faa`: ≤ 1 copy per isolate, in ≥ `sco.min_occupancy` of isolates |
+| Alignment, trimming | MAFFT 7.525 `--auto` then Gblocks 0.91b `-t=p`, one job per SCO | `results/trim/{og}.faa` |
+| Concatenation | AMAS 1.0 + checks | `results/supermatrix/supermatrix.faa`, `partitions.txt`, `stats.tsv` |
+| Trees | RAxML 8.2.13, FastTree 2.1.11, MrBayes 3.2.7a | `results/trees/{raxml,fasttree,mrbayes}.tree` (Newick with support) |
+| Concordance | IQ-TREE 2.3.6: one tree per SCO, then gCF/sCF on the species tree | `results/concordance/concordance.tsv`, `concordance.tree` |
+| Summary | script | `results/summary.tsv` |
+
+Missing genes are gap-padded (`-`), and the supermatrix is checked before any tree
+is built: every isolate present, equal row lengths, partitions tiling the matrix.
+Tool and parameter choices, and where they differ from the paper, are in
+`docs/DESIGN.md` (decisions D1–D17).
+
+Out of scope: read QC, assembly, MLST, MEGA (GUI only).
+
+## Status
+
+Version 1.0. Tested on Linux (Ubuntu 24.04): the synthetic test set below, and the
+18 genomes of the paper (see Validation).
+
+## Install
+
+You need conda (Miniforge recommended). No root, containers or GPU are needed.
+
+```bash
+git clone https://github.com/DannRail/Phylogenomics.git
+cd Phylogenomics
+conda env create -f environment.yaml   # runner env "phylo": snakemake, snakefmt, pytest
+conda activate phylo
+```
+
+Snakemake builds one pinned conda env per tool on first run (`workflow/envs/`).
+On Apple Silicon set `export CONDA_SUBDIR=osx-64` first: MAFFT 7.525 and Gblocks
+0.91b have no osx-arm64 build, so they run under Rosetta.
+
+## Configure
+
+Make a run directory and copy the templates. On macOS, keep the run directory and the
+input files out of iCloud- or OneDrive-synced folders (including `~/Desktop` when
+it is synced): macOS can evict synced files mid-run.
+
+```bash
+mkdir -p /path/to/run && cp -r config /path/to/run/
+```
+
+The run directory holds your configuration, and all results and logs are written
+there. The code stays in the repository.
+
+`config/samples.tsv`: one row per isolate, tab-separated, with exactly one of `proteome`
+(protein FASTA) or `genome` (assembled contigs, nucleotide FASTA), as absolute paths.
+The sample ID is the name the isolate gets in the trees; it may contain letters,
+digits, `_` and `-`. For `proteome` rows with several isoforms per gene, `isoform_regex`
+in `config.yaml` says how to read the gene ID from a header, and the longest isoform is kept.
+
+```
+sample	proteome	genome
+CL_lup	/data/proteomes/CL_lup.faa
+C_fil		/data/genomes/C_fil.fasta
+```
+
+**Check `isoform_regex` against your protein headers.** The default treats a trailing
+`.1`, `.2` or `.t1`, `.t2` as isoforms of one gene (`gene7.t1`, `gene7.t2` → gene `gene7`).
+If your file uses such suffixes for *different* genes, all but the longest are dropped
+without an error. The number dropped per isolate is in `logs/clean_proteome/{sample}.log`;
+if it is not what you expect, change the regex (group 1 = the gene ID). Genome rows
+are safe: Helixer predicts one transcript per gene.
+
+`config/config.yaml`: every threshold is a key with its rationale. The ones you are
+most likely to change:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `outgroup` | `""` | sample ID used to root RAxML and MrBayes trees; empty = unrooted (set it: trees are easier to read rooted) |
+| `sco.min_occupancy` | `1.0` | fraction of isolates an ortholog must be in (1.0 = strict SCOs, as in the paper; values below 1 gap-pad missing genes and are not covered by the test set) |
+| `gblocks.min_positions` | `1` | SCOs with fewer positions left after Gblocks are dropped and listed in `dropped_sco.txt` |
+| `trees.raxml / fasttree / mrbayes` | `true / true / false` | which trees to build; MrBayes is slow on genome-scale matrices |
+| `raxml.bootstraps` | `1000` | as in the paper |
+| `mrbayes.ngen` | `1000000` | as in the paper |
+| `mrbayes.beagle` | `false` | BEAGLE is faster but its conda build crashes on some CPUs |
+| `concordance.enabled` | `true` | gene trees + gCF/sCF; costs about 1 core-minute per SCO |
+| `concordance.gene_args` | `-m MFP` | IQ-TREE model for gene trees (ModelFinder per gene); `-m LG+G4` is faster |
+| `helixer.peak_threshold`, `min_protein_length` | `0.8`, `60` | Helixer gene-calling cutoffs (helixerlite defaults) |
+
+Gene prediction runs on CPU: about 80 minutes and 3 GB RAM per 50 Mb genome on a
+4-thread laptop, faster on a cluster node. helixerlite downloads the Helixer model
+into its conda env on first use, so the first genome job needs internet access.
+
+## Run
+
+From the repository root:
+
+```bash
+S=$PWD/workflow/Snakefile
+snakemake -s $S -d /path/to/run -n                       # dry run
+snakemake -s $S -d /path/to/run --cores 8
+```
+
+Default options (conda environments, rerun of incomplete jobs) come from
+`profiles/default/` and are applied automatically. The first run spends some minutes
+building the tool environments; add `--conda-prefix /some/shared/dir` to reuse them
+across runs. On a long run use
+`nohup … > run.log 2>&1 &` (or `screen`/`tmux`) so it survives a closed terminal.
+If a job fails, its log is in `logs/`; fix the cause and run the same command again:
+finished steps are not redone.
+
+**Time and memory.** On the paper's 18 genomes (about 50 Mb each, a 96-core server):
+gene prediction and OrthoFinder about 4 h, RAxML with 1,000 bootstraps about 50 min
+(32 threads), FastTree about 2 h 20 min, and gene trees for concordance about one
+core-minute per SCO (10,194 SCOs). OrthoFinder is the step that needs most memory;
+on a machine with less than about 32 GB, set `orthofinder.args: "-M dendroblast"`.
+
+**Memory requests.** Each step declares how much RAM it expects (`resources: mem_mb` in
+`workflow/rules/`; at most 16 GB, sized on the paper's 18 genomes). On a single machine
+these numbers are only used if you pass `--resources mem_mb=<your RAM>`: Snakemake then
+runs fewer jobs at once so their total stays under that limit. They do not cap what a
+tool actually uses. With many more isolates, OrthoFinder and RAxML need more RAM.
+
+## Outputs
+
+Start with `results/summary.tsv` (how many genes and sites went in) and
+`results/trees/raxml.tree`. Tree files are Newick text; open them in a viewer such as
+[FigTree](http://tree.bio.ed.ac.uk/software/figtree/) or [iTOL](https://itol.embl.de)
+and show the node labels to see support. Then check `results/concordance/concordance.tsv`
+(see below) for branches where genes disagree.
+
+```
+results/
+├── summary.tsv              isolates, n orthogroups, n SCOs (selected, dropped, used), supermatrix sites,
+│                            missing-data share, tree files, MrBayes ASDSF
+├── concordance/             concordance.tsv (one row per branch: clade, support, gCF, gDF1/2/P, sCF,
+│                            sDF1/2, weak/moderate/strong classes, χ² p-values), concordance.tree
+│                            (labels support/gCF/sCF), gene_trees.nwk, raw IQ-TREE concord.cf.*
+├── trees/                   raxml.tree (bootstrap), fasttree.tree (SH-like), mrbayes.tree (posterior)
+├── supermatrix/             supermatrix.faa, partitions.txt (RAxML format), stats.tsv (AMAS summary),
+│                            dropped_sco.txt (SCOs that Gblocks emptied)
+├── trim/{og}.faa            trimmed per-SCO alignments, headers = sample IDs (empty = dropped)
+├── sco/{og}.faa             unaligned SCOs
+├── proteomes/, proteome_maps/   cleaned proteomes and old→new header maps
+├── orthofinder/, raxml/, mrbayes/   raw tool output
+logs/                        one log per job
+```
+
+FastTree, RAxML and MrBayes use their multi-threaded builds (FastTreeMP, RAxML
+PTHREADS/AVX2, mb-mpi), and Snakemake runs independent jobs side by side up to
+`--cores`. RAxML is run unpartitioned (the paper does not mention partitioning);
+`partitions.txt` is written so you can run a partitioned analysis yourself
+(`raxmlHPC -q partitions.txt`); nothing in the workflow reads it. Each gene gets the
+model from `raxml.model` without its `PROTCAT`/`PROTGAMMA` prefix (`PROTCATLG` → `LG`).
+For a model with no per-partition form, edit the model names before using the file.
+
+### Reading the concordance table
+
+With millions of sites, bootstrap is 100 almost everywhere, even where genes disagree.
+gCF is the share of gene trees that contain a branch; sCF is the share of informative
+sites that support it (Minh et al. 2020). Classes: weak < 33 %, moderate 33–50 %,
+strong > 50 %. Each branch has two alternative arrangements of its neighbouring
+groups; gDF1 and gDF2 (sDF1, sDF2 for sites) are the shares supporting each, and gDFP
+the share of gene trees too scrambled to show any of the three. If the two alternatives
+are about equally frequent (χ² p > 0.05), incomplete lineage sorting is enough to explain
+the conflict; p < 0.05 points to something else (gene-tree error, introgression).
+
+## Test
+
+`tests/run_tests.sh` builds a small synthetic data set with a known tree (five
+isolates, 31 genes, with a duplicated gene, a missing gene, an alternative
+transcript, a gene that Gblocks empties and an `_` in an isolate name), runs the whole
+workflow on it and checks the SCO counts (29 selected, 1 dropped, 28 used), the
+supermatrix, that every tree recovers the true topology (Robinson–Foulds distance 0),
+and that the concordance table has one row per branch
+of that topology (rooted on isolate C5, so the rooted-tree path is tested too).
+It takes about 15–20 minutes on 4 cores, most of it MrBayes.
+
+```bash
+PHYLO_TESTDIR=/path/to/testdir tests/run_tests.sh   # default ~/phylo_test
+```
+
+## Validation
+
+On the paper's 18 genomes (details: `docs/VALIDATION.md`):
+
+| | Paper | This workflow |
+|---|---|---|
+| Gene prediction | AUGUSTUS, custom *C. lupini* model | Helixer, `fungi` |
+| Orthogroups | 19,218 | 19,909 |
+| SCOs used | 7,830 | 10,194 |
+| Supermatrix sites | 3,900,074 | 4,850,842 |
+
+RAxML and FastTree give the same topology. It matches the paper's Fig. 4 (rooted on
+*C. nymphaeae*), including the *Rumohra* clade (*C. filicis* CBS 101611 and the seven fern
+isolates, groups 05 and H), except at two short internodes: the order of *C. filicis*, the 05 group
+and the H group inside the *Rumohra* clade, and the order of *C. paranaense*,
+*C. limetticola* and *C. melonis*. Both are near-ties: changing the substitution model
+(LG to GTR) gives the same tree, and the gene and site concordance factors show the
+three possible arrangements at each node with similar support (sCF 27–40 %). At
+*C. paranaense* / *C. limetticola* / *C. melonis* slightly more gene trees agree with the paper,
+and slightly more sites with this workflow. Neither result is an error; those two nodes are unresolved
+by these data (`docs/VALIDATION.md`).
+
+## Repository layout
+
+`workflow/` (rules, scripts, conda envs), `config/` (templates), `tests/`, `profiles/`
+(default Snakemake options, applied automatically). `docs/` holds the development
+record: the audit of the original scripts (`BASELINE.md`), every tool and parameter
+decision with its reason (`DESIGN.md`), and the validation run (`VALIDATION.md`).
 
 ## Citation
 
-- **Paper:** Can whole genome sequencing resolve taxonomic ambiguities in fungi? The case study of Colletotrichum associated with ferns
-- **Authors:** Menicucci et al.
-- **Journal:** Frontiers in Fungal Biology
-- **Volume:** 6, Article 1540469
-- **Date:** 28 February 2025
-- **DOI:** [https://doi.org/10.3389/ffunb.2025.1540469](https://doi.org/10.3389/ffunb.2025.1540469)
-
-## Starting Point
-
-- **Input Data Type:** Assembled fungal genomes (FASTA format)
-- **Typical Source:** Whole genome sequencing data (Illumina NovaSeq 6000, 150 bp paired-end) assembled using SPAdes v3.15.1 or equivalent
-- **Expected Input Files:** `*.fasta` or `*.fa` files (one per isolate)
-
-> **NOTE:** This pipeline assumes genomes are already assembled and quality-checked (BUSCO, QUAST).
-
-## Pipeline Overview
-
-This pipeline implements the complete phylogenomic workflow from assembled genomes to phylogenetic trees. Following Menicucci et al. (2025), it consists of the following phases:
-
-### Phase 1: Gene Prediction & Protein Extraction
-
-- Gene Annotation (Augustus v3.5.0) -- Predict genes from assembled genomes
-- Protein Extraction (getAnnoFasta.pl) -- Extract amino acid sequences from GFF output
-- Header Standardization -- Reformat protein identifiers for downstream analysis
-
-### Phase 2: Ortholog Clustering & Alignment
-
-- Ortholog Clustering (OrthoFinder v3.0) -- Identify orthologous protein families across isolates the dataset. 6. Single-Copy Orthologs Sequences will be used from this point on.
-- Multiple Sequence Alignment (MAFFT v7.525) -- Align Single-Copy Orthologs Sequences
-- Alignment Refinement (Gblocks v0.91) -- Remove poorly aligned regions
-
-### Phase 3: Phylogenomic Analysis
-
-- Alignment Concatenation (AMAS) -- Concatenate single-copy alignments into master dataset
-- Phylogenetic Inference (RAxML, MrBayes, FastTree, MEGA)
-- Tree Construction & Comparison -- Generate and compare phylogenetic trees
-
-### Phase 4: Supplementary MLST Analysis (Optional)
-
-- MLST Loci Extraction -- Extract 7-12 marker loci (i.e. ITS, GAPDH, GS, TUB2, HIS-3, CHS-1, ACT)
-- MLST Alignment & Analysis -- Generate single-gene and concatenated trees
-
-## Dependencies (Tool Versions from Paper)
-
-| Tool | Version | Category | Required | Installation |
-|------|---------|----------|----------|--------------|
-| Augustus | 3.5.0 | Gene prediction | Yes | [http://augustus.busco.org/](http://augustus.busco.org/) |
-| MAFFT | 7.525 | Multiple alignment | Yes | [https://github.com/GSLBiotech/mafft](https://github.com/GSLBiotech/mafft) |
-| Gblocks | 0.91 | Alignment refinement | Yes | [http://molevol.cmima.csic.es/castresana/Gblocks/](http://molevol.cmima.csic.es/castresana/Gblocks/) |
-| OrthoFinder | 3.0 | Ortholog clustering | Critical | [https://github.com/davidemms/OrthoFinder](https://github.com/davidemms/OrthoFinder) |
-| RAxML | 8.2.7 | Maximum likelihood | Critical | Compile from source |
-| MrBayes | 3.6.2 | Bayesian inference | Critical | [http://nbisweden.github.io/MrBayes/](http://nbisweden.github.io/MrBayes/) |
-| FastTree | 2.1.11 | Approximate ML | Recommended | Compile from source |
-| MEGA | 11 | Phylogenetic platform | Optional | [http://www.megasoftware.net/](http://www.megasoftware.net/) |
-| AMAS | Latest | Alignment QC | Optional | [https://github.com/marekborowiec/AMAS](https://github.com/marekborowiec/AMAS) |
-| BUSCO | 3.1 | Assembly QC | Optional | `conda install busco` |
-| QUAST | 5.0.2 | Assembly metrics | Optional | `conda install quast` |
-| Perl | 5.x | Scripting | Built-in | Pre-installed |
-| Python | 3.6+ | Scripting | Built-in | Pre-installed |
-| BioPython | Latest | Python library | Required | `pip install biopython` |
-
-## Directory Structure
-
-```bash
-Phylogenomics-pipeline/
-├── 01_augustus-annotation.sh           # Phase 1, Step 1: Gene prediction & protein extraction (Augustus v3.5.0)
-├── 02_locus-tag-rename.sh              # Phase 1, Step 2: Header standardization
-├── 02_1_flexible-locus-tag_rename.sh   # Alternative script that prompt for the extension of the input file to Phase 1, Step 2: Advanced locus tag renaming
-├── 03_orthogroup-clustering.sh         # Phase 2, Step 3: OrthoFinder clustering
-├── 04_msa-gblocks.sh                   # Phase 3, Step 4: MSA + alignment refinement (MAFFT + Gblocks)
-├── 05_concatenate-alignments.sh        # Phase 4, Step 5: AMAS alignment concatenation
-├── 06_phylogenomic-inference.sh        # Phase 4, Step 6: Phylogenetic tree construction (RAxML/MrBayes/FastTree)
-├── README.md                           # This file
-├── requirements.txt                    # Python dependencies
-├── environment.yml                     # Conda environment
-├── LICENSE                             # MIT License
-├── .gitignore                          # Git exclusions
-├── config/
-│   └── config.yaml                     # Configuration (paths, parameters)
-├── scripts/
-│   └── filter_sequences.py             # Helper script for sequence filtering
-└── data/
-    └── (test-data)
-```
-
-## Runtime Inputs (Interactive Prompts)
-
-All scripts collect filesystem paths interactively at runtime. When you run any script, you will be prompted to enter the paths to tools and data directories on your system. No need to edit scripts directly.
-
-| Script | Variable | Description |
-|--------|----------|-------------|
-| `01_augustus-annotation.sh` | `GENOME_DIR` | Directory containing assembled genomes (`*.fasta`) |
-| `01_augustus-annotation.sh` | `AUGUSTUS_BIN` | Path to Augustus binary executable |
-| `01_augustus-annotation.sh` | `GETANNOFASTA_SCRIPT` | Path to getAnnoFasta.pl Perl script |
-| `02_locus-tag-rename.sh` | `INPUT_DIR` | Directory containing FASTA files to rename |
-| `02_1_flexible-locus-tag.sh` | `FILE_EXTENSION` | File extension to process (e.g., fasta, aa) |
-| `02_1_flexible-locus-tag.sh` | `INPUT_DIR` | Directory containing FASTA files to rename |
-| `03_orthogroup-clustering.sh` | `input_dir` | Directory containing `*.aa` protein sequence files |
-| `04_msa-gblocks.sh` | `ORTHOGROUP_DIR` | Directory containing `OG*.fa` orthogroup files |
-| `04_msa-gblocks.sh` | `MAFFT_BIN` | Path to MAFFT binary executable |
-| `04_msa-gblocks.sh` | `GBLOCKS_BIN` | Path to Gblocks binary executable |
-| `05_concatenate-alignments.sh` | `input_dir` | Directory containing trimmed alignment files (`*.fasta`) |
-| `06_phylogenomic-inference.sh` | `alignment_file` | Path to concatenated alignment file (FASTA format) |
-
-## Usage
-
-### Complete Workflow
-
-Follow these steps in order. All steps are critical for complete phylogenomic analysis:
-
-```bash
-# ==================== PHASE 1: Gene Prediction & Header Standardization ====================
-
-# Step 1: Annotate genes with Augustus (Augustus v3.5.0)
-./01_augustus-annotation.sh
-# Input:  Directory containing assembled genomes (*.fasta)
-# Output: GFF/, AA/, CODINSEQ/ directories with annotations and protein sequences (.aa)
-
-# Step 2: Standardize protein headers (Bash/awk)
-./02_locus-tag-rename.sh
-# Input:  Protein sequences from Step 1 (*.aa files)
-# Output: Renamed sequences with standardized LocusTag format
-
-# ==================== PHASE 2: Ortholog Clustering ====================
-
-# Step 3: Cluster orthologs with OrthoFinder (OrthoFinder v3.0)
-./03_orthogroup-clustering.sh
-# Input:  Directory containing standardized *.aa protein sequence files from Step 2
-# Output: OrthoFinder results + Directory containing Single Copy Orthologues (OG*.fa files)
-# Notes:  Identifies single-copy orthologs for phylogenomics
-
-# ==================== PHASE 3: Multiple Sequence Alignment ====================
-
-# Step 4: Align single-copy orthologs & refine (MAFFT v7.525 + Gblocks v0.91)
-./04_msa-gblocks.sh
-# Input:  OG*.fa files (ortholog groups from Step 3)
-# Output: Refined aligned sequences in final_output/
-# Notes:  Individual alignments ready for concatenation
-
-# ==================== PHASE 4: Phylogenomic Dataset Preparation ====================
-
-# Step 5: Concatenate alignments (AMAS)
-./05_concatenate-alignments.sh
-# Input:  Directory with refined alignment files (*.fasta from Step 4)
-# Output: Concatenated alignment + partition file + statistics
-
-# Step 6: Construct phylogenetic trees (RAxML v8.2.7 / MrBayes v3.6.2 / FastTree v2.1.11)
-./06_phylogenomic-inference.sh
-# Input:  Concatenated alignment from Step 5
-# Output: Phylogenetic trees with bootstrap/posterior probability support
-# Notes:  Methods available: RAxML (ML), MrBayes (Bayesian), FastTree (Approximate ML)
-```
-
-### Recommended Workflow for First-Time Users
-
-```bash
-# 1. Prepare your data
-mkdir data/
-cp /path/to/assembled/genomes/*.fasta data/
-
-# 2. Run gene prediction and standardization
-./01_augustus-annotation.sh         # Point to data/ directory when prompted
-./02_locus-tag-rename.sh             # Standardize headers
-
-# 3. Run OrthoFinder clustering
-./03_orthogroup-clustering.sh
-# Input: AA/ directory with *.aa protein files
-# Output: OG*.fa files ready for alignment
-
-# 4. Align orthogroups and refine alignments
-./04_msa-gblocks.sh
-# Input: current directory with OG*.fa files
-# Output: final_output/ with refined alignments
-
-# 5. Concatenate alignments for phylogenomics
-./05_concatenate-alignments.sh
-# Input: final_output/ (or directory with *.fasta alignments)
-# Output: concatenated_alignment.fasta + partitions.txt
-
-# 6. Build phylogenetic trees
-./06_phylogenomic-inference.sh
-# Input: concatenated_alignment.fasta
-# Choose methods: 1 (RAxML), 2 (MrBayes), 3 (FastTree), or 4 (all)
-# Output: trees/ directory with results from selected methods
-```
-
-## Output Files by Phase
-
-| Phase | Step | Tool | Output Files | Format |
-|-------|------|------|--------------|--------|
-| 1 | Augustus | Gene prediction | `*.augustus.gff`, `*.augustus.aa`, `*.augustus.codingseq` | GFF3 + FASTA |
-| 1 | Header rename | Standardization | `*_renamed.aa`, `*_renamed.codingseq` | FASTA |
-| 1 | Extract FASTA | Annotation | `*.fasta` | FASTA |
-| 2 | OrthoFinder | Clustering | `OG*.fa` | FASTA (ortholog groups) |
-| 2 | MAFFT | Alignment | `*_AL.fa` | FASTA (aligned) |
-| 2 | Gblocks | Refinement | `*_AL.fa-gb` | FASTA (trimmed aligned) |
-| 3 | Concatenation | Concatenation | `concatenated_alignment.fa` | FASTA |
-| 3 | Phylogenetics | Tree inference | `*.treefile`, `*.txt`, `*.phy` | Tree formats |
-
-## Configuration
-
-### Interactive Path Input
-
-All paths are entered interactively when each script runs. When you execute a script, it will prompt you for the paths to tools and data directories. Simply enter the correct path on your system and press Enter.
-
-**Example:**
-
-```bash
-$ ./01_augustus-annotation.sh
-Enter directory containing assembled genomes (*.fasta): /path/to/genomes/
-Enter path to Augustus binary (e.g., /opt/augustus/bin/augustus): /usr/local/bin/augustus
-Enter path to getAnnoFasta.pl script: /usr/local/Augustus/scripts/getAnnoFasta.pl
-```
-
-### Modify Augustus Species Model
-
-Default species model: `Colletotrichum_lupini`
-
-To use a different organism, when running `01_augustus-annotation.sh`, the script uses the species model internally. To change it:
-
-- Edit line in `01_augustus-annotation.sh`: `--species=Colletotrichum_lupini`
-- Replace with your desired species model (e.g., `--species=YOUR_ORGANISM_NAME`)
-- Available species: Run `augustus --species=help` to list installed models.
-
-### Tool Binary Locations
-
-Each script detects and validates tool paths at runtime. Ensure the following tools are installed and accessible:
-
-- **Augustus** -- Gene prediction ([http://augustus.busco.org/](http://augustus.busco.org/))
-- **MAFFT** -- Multiple sequence alignment (installed via `brew install mafft` or from source)
-- **Gblocks** -- Alignment refinement ([http://molevol.cmima.csic.es/castresana/Gblocks/](http://molevol.cmima.csic.es/castresana/Gblocks/))
-- **OrthoFinder** -- Ortholog clustering (installed via `pip install orthofinder`)
-- **RAxML, MrBayes, FastTree** -- Phylogenetic inference tools
-
-## Supplementary Methods: Pre-Assembly Pipeline
-
-If starting from raw Illumina reads (documented for reference):
-
-```bash
-# 1. Quality control
-fastqc reads_R1.fastq.gz reads_R2.fastq.gz
-
-# 2. Trimming and adapter removal
-trimmomatic PE -threads 16 reads_R1.fastq.gz reads_R2.fastq.gz \
-    trimmed_R1_paired.fastq.gz trimmed_R1_unpaired.fastq.gz \
-    trimmed_R2_paired.fastq.gz trimmed_R2_unpaired.fastq.gz \
-    ILLUMINACLIP:adapters.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:36
-
-# 3. Merge overlapping reads
-flash trimmed_R1_paired.fastq.gz trimmed_R2_paired.fastq.gz \
-    -o merged_reads
-
-# 4. Assemble with SPAdes
-spades.py -1 trimmed_R1_paired.fastq.gz -2 trimmed_R2_paired.fastq.gz \
-    -s merged_reads.extendedFrags.fastq.gz -o spades_output/
-
-# 5. Check assembly quality
-busco -i spades_output/scaffolds.fasta -l fungi_odb10 -m genome
-quast.py spades_output/contigs.fasta -o quast_output/
-
-# Output: Assembled genome ready for 01_augustus-annotation.sh
-```
-
-## License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE) file for details.
-
-## Citation & Attribution
-
-Pipeline Paper: Menicucci et al. (2025). "Can whole genome sequencing resolve taxonomic ambiguities in fungi? The case study of Colletotrichum associated with ferns." Frontiers in Fungal Biology, 6:1540469. [https://doi.org/10.3389/ffunb.2025.1540469](https://doi.org/10.3389/ffunb.2025.1540469)
-
-If you use this pipeline, please cite:
-
-- Menicucci et al. (2025) -- the original paper
-- Each tool used with their respective publications
-
-## Support & Contributing
-
-For issues, questions, or feature requests:
-
-- **Documentation:** Check [paper_inventory.md](paper_inventory.md) for detailed step mapping
-- **Scripts:** Ensure all external dependencies are installed (see Dependencies section)
-- **Paths:** Update tool binary paths in each script to match your system
-- **Contributing:** Submit pull requests or issues to improve the pipeline
-
-## References
-
-### Primary Publication
-
-Menicucci et al. (2025). Can whole genome sequencing resolve taxonomic ambiguities in fungi? The case study of Colletotrichum associated with ferns. *Frontiers in Fungal Biology*, 6:1540469. [https://doi.org/10.3389/ffunb.2025.1540469](https://doi.org/10.3389/ffunb.2025.1540469)
-
-### Tool References
-
-- **Augustus:** [http://augustus.busco.org/](http://augustus.busco.org/)
-- **MAFFT:** [https://mafft.cbrc.jp/alignment/software/](https://mafft.cbrc.jp/alignment/software/)
-- **Gblocks:** [http://molevol.cmima.csic.es/castresana/Gblocks/](http://molevol.cmima.csic.es/castresana/Gblocks/)
-- **OrthoFinder:** [https://github.com/davidemms/OrthoFinder](https://github.com/davidemms/OrthoFinder)
-- **RAxML:** [https://cme.h-its.org/exelixis/web/software/raxml/](https://cme.h-its.org/exelixis/web/software/raxml/)
-- **MrBayes:** [https://github.com/NBISweden/MrBayes](https://github.com/NBISweden/MrBayes)
-- **FastTree:** [https://morgannprice.github.io/fasttree/](https://morgannprice.github.io/fasttree/)
+If you use this workflow, cite the paper above and the tools:
+
+- Helixer: Stiehler et al. (2020). *Bioinformatics* 36:5291–5298; Holst et al. (2023) bioRxiv 2023.02.06.527280. Run via helixerlite (github.com/nextgenusfs/helixerlite).
+- gffread: Pertea & Pertea (2020). *F1000Research* 9:304.
+- OrthoFinder: Emms & Kelly (2019). *Genome Biology* 20:238.
+- MAFFT: Katoh & Standley (2013). *Mol. Biol. Evol.* 30:772–780.
+- Gblocks: Castresana (2000). *Mol. Biol. Evol.* 17:540–552.
+- AMAS: Borowiec (2016). *PeerJ* 4:e1660.
+- RAxML: Stamatakis (2014). *Bioinformatics* 30:1312–1313.
+- FastTree: Price, Dehal & Arkin (2010). *PLoS ONE* 5:e9490.
+- MrBayes: Ronquist et al. (2012). *Syst. Biol.* 61:539–542.
+- IQ-TREE 2: Minh et al. (2020). *Mol. Biol. Evol.* 37:1530–1534.
+- Concordance factors: Minh, Hahn & Lanfear (2020). *Mol. Biol. Evol.* 37:2727–2733.
+- ModelFinder: Kalyaanamoorthy et al. (2017). *Nature Methods* 14:587–589.

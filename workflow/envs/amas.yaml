@@ -1,0 +1,6 @@
+name: amas
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - amas=1.0   # D8, D11
