@@ -22,7 +22,20 @@ preferred-citation:
   authors:
     - family-names: Menicucci
       given-names: Andrea
-    - name: "et al."
+    - family-names: Iacono
+      given-names: Salvatore
+    - family-names: Ramos
+      given-names: Madalena
+    - family-names: Fiorenzani
+      given-names: Chiara
+    - family-names: Peres
+      given-names: Natalia Aparecida
+    - family-names: Timmer
+      given-names: Lavern Wayne
+    - family-names: Prodi
+      given-names: Antonio
+    - family-names: Baroncelli
+      given-names: Riccardo
   journal: "Frontiers in Fungal Biology"
   volume: 6
   start: 1540469
