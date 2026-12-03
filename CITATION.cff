@@ -4,6 +4,15 @@ title: "Phylogenomics: a Snakemake workflow for genome-scale phylogenomics of fu
 version: 1.0.0
 license: MIT
 repository-code: "https://github.com/DannRail/Phylogenomics"
+doi: "10.5281/zenodo.24781836"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24781836"
+    description: "Software archive, all versions (Zenodo)"
+  - type: doi
+    value: "10.5281/zenodo.24781837"
+    description: "Software archive, v1.0.0 (Zenodo)"
+date-released: "2026-12-03"
 authors:
   - family-names: Menicucci
     given-names: Andrea

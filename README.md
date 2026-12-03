@@ -1,5 +1,7 @@
 # Phylogenomics
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24781836.svg)](https://doi.org/10.5281/zenodo.24781836)
+
 A Snakemake workflow for genome-scale phylogenomics of fungal isolates:
 assembled genomes or proteomes → single-copy orthologs → trimmed per-gene
 alignments → concatenated supermatrix → species trees (ML, Bayesian, approximate ML) → gene and
@@ -264,7 +266,13 @@ decision with its reason (`DESIGN.md`), and the validation run (`VALIDATION.md`)
 
 ## Citation
 
-If you use this workflow, cite the paper above and the tools:
+If you use this workflow, cite the paper above. To refer to the exact code version
+you ran, also cite the software archive on Zenodo:
+[10.5281/zenodo.24781836](https://doi.org/10.5281/zenodo.24781836) (all versions;
+v1.0.0 is [10.5281/zenodo.24781837](https://doi.org/10.5281/zenodo.24781837)).
+GitHub's "Cite this repository" button gives both.
+
+Please also cite the tools:
 
 - Helixer: Stiehler et al. (2020). *Bioinformatics* 36:5291–5298; Holst et al. (2023) bioRxiv 2023.02.06.527280. Run via helixerlite (github.com/nextgenusfs/helixerlite).
 - gffread: Pertea & Pertea (2020). *F1000Research* 9:304.
