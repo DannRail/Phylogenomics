@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this workflow, please cite the paper below and the tools listed in the README."
 title: "Phylogenomics: a Snakemake workflow for genome-scale phylogenomics of fungal isolates"
-version: 1.0.0
+version: 1.0.1
 license: MIT
 repository-code: "https://github.com/DannRail/Phylogenomics"
 doi: "10.5281/zenodo.24781836"
@@ -12,7 +12,7 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.24781837"
     description: "Software archive, v1.0.0 (Zenodo)"
-date-released: "2026-12-03"
+date-released: "2026-12-04"
 authors:
   - family-names: Menicucci
     given-names: Andrea
