@@ -36,9 +36,9 @@ raxml:
 fasttree:
   args: ""                      # paper: standard settings
 
-concordance:                    # gene/site concordance factors on the species tree (D17, thesis ch4)
+concordance:                    # gene/site concordance factors on the species tree (D17; Minh et al. 2020)
   enabled: true                 # one IQ-TREE gene tree per SCO: ~1 core-minute each
-  gene_args: "-m MFP"           # per-gene ModelFinder, as in thesis ch4; e.g. "-m LG+G4" is faster
+  gene_args: "-m MFP"           # per-gene ModelFinder; e.g. "-m LG+G4" is faster
   scf_quartets: 100             # quartets sampled per branch for sCF (Minh et al. 2020)
   seed: 12345
 

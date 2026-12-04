@@ -92,7 +92,7 @@ def write_fasta(path, records):
 
 
 # Protein models and MCMC settings come from DESIGN D3; test overrides shorten the run.
-OUTGROUP = "C5"  # rooted RAxML tree: IQ-TREE then writes an all-NA root-branch row (fix 4275e6c)
+OUTGROUP = "C5"  # rooted RAxML tree: IQ-TREE then writes an all-NA root-branch row
 OVERRIDES = [
     ('outgroup: ""', f"outgroup: {OUTGROUP}"),
     ("bootstraps: 1000", "bootstraps: 100"),

@@ -5,7 +5,7 @@ without the outgroup (or, unrooted, the smaller side). Adds the weak/moderate/st
 classes for gCF and sCF (< 33, 33-50, > 50 %; Minh et al. 2020) and chi-square tests
 of gDF1 vs gDF2 and sDF1 vs sDF2. Under incomplete lineage sorting the two
 alternative topologies are about equally frequent (p > 0.05); p < 0.05 points to
-something else, e.g. gene-tree error or introgression (thesis ch4).
+something else, e.g. gene-tree error or introgression.
 """
 
 import math

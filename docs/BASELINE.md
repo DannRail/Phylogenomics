@@ -1,7 +1,7 @@
 # Baseline audit — original scripts (commit `d9e274c`)
 
 Static audit of the scripts as cloned on 2026-12-01. Line numbers refer to the
-files as they are now. After stage 0 they move unchanged to `legacy/`, so the
+files as they are now. The scripts now sit unchanged in `legacy/`, so the
 numbers still hold. Severity: **critical** = wrong result with no error,
 **major** = crash or step not done, **minor** = hygiene.
 
@@ -52,16 +52,16 @@ All steps read paths through `read -p` prompts, so none can run unattended.
 - **M2.** `01:61-62` moves the getAnnoFasta outputs from `$GENOME_DIR`, but
   getAnnoFasta writes them next to the GFF, in the cwd. The `mv` fails.
 - **M3.** `01:52`: species model `Colletotrichum_lupini` is hard-coded. It is not a
-  stock Augustus model, so it must be a custom-trained one. Ask the user where it lives.
+  stock Augustus model, so it must be a custom-trained one that is not in the repo.
 - **M4.** `02_0:33` globs `*.fasta`, but step 1 produces `*.aa`. `02_0:35`
   sed does not strip `.fasta` from `x.fasta`. It renames in place (not idempotent) and
-  `cat`s every file to stdout (`02_0:59`). `02_1` is the working variant; merge the two.
+  `cat`s every file to stdout (`02_0:59`). `02_1` is the working variant of the two.
 - **M5.** `03:80` OrthoFinder refuses an existing `-o` dir. `03:88,99` looks
   for `OG*.fa` at the root of `Results_*`, where none exist, so the count is 0.
 - **M6.** `04:63-64` `rm`/`mv` run inside the loop on globs. Gblocks is called as
-  `Gblocks file g` (`04:56`). Check that syntax against the Gblocks docs
-  (`-t=p -b4=… -b5=…`). Gblocks also returns a non-zero exit status, which kills
-  `set -e`; check this before relying on it. The paper's Gblocks settings are the spec.
+  `Gblocks file g` (`04:56`); `g` is not a valid Gblocks option (valid flags look like
+  `-t=p -b4=… -b5=…`). Gblocks also returns a non-zero exit status, which kills
+  `set -e`. The paper gives no Gblocks settings.
 - **M7.** `05:157` `declare -A` needs bash ≥ 4, but macOS ships 3.2. The "AMAS" stats
   (`05:53,115-119`) parse output that does not exist; `python3 -m amas` is not
   a valid entry point.
@@ -70,8 +70,7 @@ All steps read paths through `read -p` prompts, so none can run unattended.
 - **M9.** `06:4` the shebang is not on line 1. `06:161` calls `raxml`, but bioconda
   ships `raxmlHPC*`. `|| { echo … }` (`06:161,247`) swallows failures.
 - **M10.** `06:205-216` MrBayes is only printed, never run. `nst=2` is a nucleotide
-  setting and means nothing for protein data, where it needs `prset aamodelpr=…`. Check the
-  model against the paper.
+  setting and means nothing for protein data, where it needs `prset aamodelpr=…`.
 - **M11.** `requirements.txt:4` is not valid pip syntax (comment on the same line). `environment.yml`
   holds none of the bioinformatics tools.
 
@@ -81,7 +80,7 @@ All steps read paths through `read -p` prompts, so none can run unattended.
   `02_locus-tag-rename.sh`). The phase numbering in the script headers does not match the README.
 - MEGA 11 is GUI-only, so it cannot be a rule.
 - `scripts/*filter*.py` parse SPAdes headers by position (`fields[3]`, `fields[5]`).
-  They are upstream of this pipeline's input (assembled genomes) and probably drop out.
+  They are upstream of this pipeline's input (assembled genomes).
 - `06` prints the paper's results and citations at runtime. That text belongs in the README.
 
 ## What to keep

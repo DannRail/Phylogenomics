@@ -1,15 +1,15 @@
-# Validation on real data (Phase 2)
+# Validation on real data
 
 ## paper18: the paper's 18 genomes (run 2026-12-01/02)
 
-Reference: Menicucci et al. (2025), Fig. 4 (thesis ch2, `figures/Fig4.png`).
+Reference: Menicucci et al. (2025), Fig. 4.
 
-**Run.** A 96-core Linux server, code at 79f49b0 (D15).
+**Run.** A 96-core Linux server, pre-release code including D15 (D17 was added afterwards and run on the same outputs).
 Config = repo template plus `outgroup: Cnym_IMI504889`. Helixer gene calls for all 18 genomes (D1),
 `sco.min_occupancy` 1.0, Gblocks defaults (D4), RAxML PROTCATLG with 1000 bootstraps, FastTree.
-MrBayes is off: a 1e6-generation run on 4.85 M sites would take months (user decision 2026-12-02).
+MrBayes is off: a 1e6-generation run on 4.85 M sites would take months, so it was not run.
 Timings from file timestamps: supermatrix done 11:09; RAxML (32 threads) done 12:00, about 50 min;
-FastTree (16 threads) done 13:29, about 2 h 20 min. Run 1 had taken 4 h 17 min for Helixer, OrthoFinder and the first SCO alignments.
+FastTree (16 threads) done 13:29, about 2 h 20 min. A first run, which stopped at the Gblocks-emptied SCO that led to D15, had taken 4 h 17 min for Helixer, OrthoFinder and the first SCO alignments.
 
 ### Numbers
 
@@ -43,11 +43,11 @@ RAxML and FastTree give the same topology (RF = 0). All nodes have bootstrap 100
 
 ### Why the two nodes differ (2026-12-03)
 
-**Model: ruled out.** RAxML `PROTCATGTR` on the same supermatrix (`tests_gtr/`, run by hand) gives the same topology as
+**Model: ruled out.** RAxML `PROTCATGTR` on the same supermatrix (run outside the workflow) gives the same topology as
 `PROTCATLG` (RF = 0), so both differences remain.
 
 **Gene and site concordance (D17).** 10,194 IQ-TREE gene trees (`-m MFP`) and 100-quartet parsimony sCF, scored on
-the RAxML tree and, by hand, on the paper's topology (`tests_gtr/paper_cf.*`, same gene trees and supermatrix, seed 1).
+the RAxML tree and, outside the workflow, on the paper's topology (same gene trees and supermatrix, seed 1).
 Counts are gene trees out of 10,194. sCF has 33 % as the no-signal value.
 
 | Node | Resolution | Gene trees | sCF |
@@ -77,5 +77,5 @@ one of three resolutions that the data barely separate. The differences are not 
 The gene set (Helixer vs Augustus) cannot be tested, since the Augustus proteomes are not available.
 
 ### Open
-- A Bayesian tree (MrBayes) is missing (off by user decision, 2026-12-02).
+- A Bayesian tree (MrBayes) is missing (MrBayes off, see above).
 - Fig. 4 leaves the support of the paper's (05, H) node unlabelled.

@@ -63,7 +63,7 @@ rule concordance:
         seed=config["concordance"]["seed"],
     shell:
         # D17: gCF/gDF on the gene trees and parsimony sCF on the supermatrix, in one call
-        # (as in thesis ch4 and Minh et al. 2020). Labels in the tree: support/gCF/sCF.
+        # (Minh et al. 2020). Labels in the tree: support/gCF/sCF.
         "iqtree2 -t {input.tree} --gcf {input.genes} -s {input.matrix} "
         "--scf {params.quartets} -T {threads} -seed {params.seed} "
         "--prefix results/concordance/concord -redo > {log} 2>&1 && "
